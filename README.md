@@ -6,11 +6,11 @@ Turn an AI-generated GLB into a simulation-ready asset — and prove it with a r
 
 | asset | source | verdict | why |
 |---|---|---|---|
-| `samples/box_lid_*.glb` | synthetic lidded box, shipped at 100x scale on purpose; also as one fused mesh | **PASS** | scale fixed from the spec, fused mesh cut at the seam, hinge sweep clean (2.2 mm, CoACD hull overshoot) |
+| `samples/box_lid_*.glb` | synthetic lidded box, shipped at 100x scale on purpose; also as one fused mesh | **PASS** | scale fixed from the spec, fused mesh cut at the seam, hinge sweep clean (0.0 mm as two parts, 1.4 mm fused) |
 | same, `--inject wrong-scale / lid-through-box / wrong-axis` | injected defects | **FAIL** x3 | the validator catches each one |
 | `samples/hy3d/white_mesh.glb` | **real AI mesh**: Hunyuan3D-2 (HF Space) from a FLUX.1-schnell reference photo, 724k faces, 15k loose shells, lid modelled open | **FAIL** | after fragment removal, decimation to 60k faces, width-based rescale and a seam cut at the rim, the lid cannot close: 25 mm interference between the lid skirt and the side walls. `calibrate_pivot` shows no hinge position within +-3 cm of the drawn knuckles fixes it, so it is the generator's geometry, not the annotation |
-| same mesh, `samples/hy3d_box_fixed_spec.json` | fix-up: joint moved to the best-fit **virtual** pivot (3 cm inside, 6 cm above the knuckles), travel -20..68 deg | **PASS** (2.5 mm) | the only rigid fix that works; documented in the spec as a simulation-only hinge, because a real hinge cannot sit there |
-| `samples/hy3d/closed_mesh.glb` | second generation from a **closed-lid** reference photo (1.09M faces, 524k loose shells) | **FAIL** (`collision_proxy_fill`) | the joint sweep itself is clean (1.3-2.7 mm), but the shells cannot be closed by hole filling, so CoACD's manifold pre-pass seals the cavity: the hulls hold 35x the material volume at preprocess resolution 80 and 160 alike. The sweep tested a solid block, so the report refuses to call it a PASS. Next step would be a voxel remesh (Blender Remesh / manifold3d) before decomposition |
+| same mesh, `samples/hy3d_box_fixed_spec.json` | fix-up: joint moved to the best-fit **virtual** pivot (3 cm inside, 6 cm above the knuckles), travel -20..68 deg | **PASS** (2.5 mm) | the best of 12 pivots tried around this position (three came in under 3 mm); documented in the spec as a simulation-only hinge, because a real hinge cannot sit there |
+| `samples/hy3d/closed_mesh.glb` | second generation from a **closed-lid** reference photo (1.09M faces, 524k loose shells) | **FAIL** (`collision_proxy_fill`) | the joint sweep itself is clean (1.3-2.7 mm), but the collision hulls hold 35x the estimated material volume at preprocess resolution 80 and 160 alike, so the sweep tested a solid block and the report refuses to call it a PASS. **Correction (2026-12-23):** an earlier version blamed CoACD for sealing the cavity. Vertical rays at 25 sampled columns through the raw mesh meet only the top and bottom surfaces, so the generator made no interior there to preserve. A voxel remesh would not create one; the interior has to be modelled |
 
 Nothing here has been run inside Isaac Sim yet — see *Limitations*.
 
@@ -78,7 +78,7 @@ from these is written back into the report together with its basis.
 | `scale_after_fix` | bpy | bounding-box height differs from the spec by more than 5 % after fix-up |
 | `stage_metadata` | usd | `upAxis` is not `Z` or `metersPerUnit` is not 1 |
 | `usd_validation` | usd | any UsdValidation error, or a part without RigidBodyAPI / CollisionAPI / positive mass, or a joint with invalid bodies or limits |
-| `collision_proxy_fill` | mjcf | the CoACD hulls of a part fill more than 60 % of its bounding box: the decomposition sealed a cavity (non-manifold input or too coarse `coacd_preprocess_resolution`), so the sweep would test a solid block instead of the walls |
+| `collision_proxy_fill` | mjcf | the summed CoACD hull volume of a part exceeds 4x its estimated material volume (`collision_fill_limit`): the collision shape is far more solid than the part should be, so the sweep would not test the walls. Possible causes: the input has no interior, or the decomposition sealed one |
 | `joint_sweep` | mjcf | max penetration between parts over the joint range exceeds the tolerance (default 3 mm) |
 
 Known tolerance source: CoACD hulls overshoot the surface by roughly 2 mm on this asset (`hull_bbox_overshoot_mm` in
@@ -103,4 +103,4 @@ reference photo is a FLUX.1-schnell output.
 - Joints are hand-annotated, not inferred. The validator catches a wrong annotation; it does not propose the right one.
 - Materials and textures are passed through untouched; UVs are not checked.
 - Convex decomposition over-approximates thin parts; a tight lid will register a few millimetres of contact at rest.
-- Only revolute joints; one asset in the sample set.
+- Only revolute joints; one object type (a hinged box) in the sample set.

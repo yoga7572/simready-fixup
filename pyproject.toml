@@ -1,7 +1,7 @@
 [project]
 name = "simready-fixup"
 version = "0.1.0"
-description = "Add your description here"
+description = "Repair and physics-check AI-generated articulated meshes"
 requires-python = ">=3.13"
 dependencies = [
     "bpy>=5.2.2",
